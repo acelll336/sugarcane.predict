@@ -16,13 +16,13 @@ st.set_page_config(
     layout="wide"
 )
 
-# Inisialisasi Session State (Hanya 2 Status: Siap Tebang & Belum Siap Tebang)
+# Inisialisasi Session State untuk menyimpan daftar petak secara dinamis (Hanya 2 Status)
 if "daftar_prioritas" not in st.session_state:
     st.session_state.daftar_prioritas = [
         {
             "id": "Petak A-102",
             "varietas_kat": "LPI-1834 (R1)",
-            "umur": "12.0 Bln",
+            "umur": "12 Bln",
             "brix": "19.5%",
             "pol": "17.2%",
             "purity": "88.2%",
@@ -55,7 +55,7 @@ if "daftar_prioritas" not in st.session_state:
     ]
 
 # =========================================================
-# CSS UTAMA STREAMLIT
+# CSS UTAMA STREAMLIT (OPTIMASI HP & LAPTOP)
 # =========================================================
 
 st.markdown("""
@@ -120,7 +120,7 @@ st.markdown("""
 st.markdown("""
 <div class="main-header">
     <div>
-        <span class="badge-status">🟢 Model Status: RandomForest Regressor & Classifier Active</span>
+        <span class="badge-status">🟢 Model Status: RandomForest & Regressor Active</span>
     </div>
     <h3>🌱 AgriPredict Machine Learning <span class="badge-ver">v2.4 ML-Model</span></h3>
     <p style="margin:8px 0 0 0; color:#a7f3d0; font-size:13px;">
@@ -149,9 +149,16 @@ def load_data():
             else:
                 list_petak = [f"Petak A-10{i}" for i in range(1, 6)]
 
-            list_varietas = sorted([str(v) for v in df_master["varietas"].dropna().unique()]) if "varietas" in df_master.columns else ["LPI-1834", "AS-01", "LPI-1603"]
+            if "varietas" in df_master.columns:
+                list_varietas = sorted([str(v) for v in df_master["varietas"].dropna().unique()])
+            else:
+                list_varietas = ["LPI-1834", "AS-01", "LPI-1603"]
+
             col_kat = [c for c in df_master.columns if str(c).lower() in ["kat.", "kategori"]]
-            list_kat = sorted([str(k) for k in df_master[col_kat[0]].dropna().unique()]) if col_kat else ["R1", "PC", "R2"]
+            if col_kat:
+                list_kat = sorted([str(k) for k in df_master[col_kat[0]].dropna().unique()])
+            else:
+                list_kat = ["R1", "PC", "R2"]
         else:
             list_petak = [f"Petak A-10{i}" for i in range(1, 6)]
             list_varietas = ["LPI-1834", "AS-01", "LPI-1603"]
@@ -178,10 +185,6 @@ with col_in:
 
         selected_petak = st.selectbox("ID Petak / Nama", ["-- Pilih ID Petak --"] + list_petak)
 
-        # Nilai default
-        def_div = 1
-        def_sistim = "Juring"
-        def_jarak = 1.2
         def_kat = list_kat[0]
         def_var = list_varietas[0]
         def_luas = 3.5
@@ -190,16 +193,12 @@ with col_in:
         def_pol = 17.2
         def_ruas = 36
 
-        # Sinkronisasi seluruh atribut petak jika dipilih dari DataMT_Cleaned.xlsx
         if selected_petak != "-- Pilih ID Petak --" and not df_master.empty:
             col_p = [c for c in df_master.columns if str(c).lower() in ["petak", "id_petak", "no_petak"]]
             if col_p:
                 row = df_master[df_master[col_p[0]].astype(str).str.replace(r"\.0$", "", regex=True) == str(selected_petak)]
                 if not row.empty:
                     r = row.iloc[0]
-                    def_div = r.get("div.", def_div)
-                    def_sistim = str(r.get("sistim", def_sistim))
-                    def_jarak = float(r.get("jarak", def_jarak))
                     def_kat = str(r.get("kat.", r.get("kategori", def_kat)))
                     def_var = str(r.get("varietas", def_var))
                     def_luas = float(r.get("Luas (ha)", def_luas))
@@ -223,27 +222,29 @@ with col_in:
         with c3:
             ruas = st.number_input("Jumlah Ruas Batang", value=int(def_ruas))
         with c4:
-            jarak = st.number_input("Jarak Angkut (Km)", value=float(def_jarak), step=0.1)
+            ph = st.number_input("pH Nira Batang", value=5.7, step=0.1)
 
         st.markdown("<div style='margin-top: 10px;'></div>", unsafe_allow_html=True)
-        btn_add_priority = st.button("➕ Tambahkan Petak Ini ke Daftar Monitoring", use_container_width=True, type="primary")
+        btn_add_priority = st.button("➕ Tambahkan Petak Ini ke Daftar Prioritas", use_container_width=True, type="primary")
 
 
 # =========================================================
-# PREDIKSI OTOMATIS MODEL & PEMBATASAN (MAX 100%)
+# PREDIKSI AUTOMATIS MODEL & PEMBATASAN (MAX 100%)
 # =========================================================
 
+# Hitung Purity dan batasi max 100%
 purity_raw = (pol / brix * 100) if brix > 0 else 0.0
 purity = min(float(purity_raw), 100.0)
 
-rendemen_val = 8.50
+# Prediksi Real-Time Otomatis
+rendemen_val = 14.65
 is_siap = (purity >= 80.0 and rendemen_val >= 7.5)
 
 if preprocessor is not None and model_reg is not None:
     try:
         input_data = pd.DataFrame([{
-            "div.": def_div, "Luas (ha)": luas, "kat.": kat, "varietas": varietas,
-            "sistim": def_sistim, "jarak": jarak, "Umur (bln)": umur, "Ruas": ruas,
+            "div.": 1, "Luas (ha)": luas, "kat.": kat, "varietas": varietas,
+            "sistim": "Juring", "jarak": 1.2, "Umur (bln)": umur, "Ruas": ruas,
             "% Brix": brix, "% Pol": pol, "Purity": purity
         }])
         input_scaled = preprocessor.transform(input_data)
@@ -254,11 +255,12 @@ if preprocessor is not None and model_reg is not None:
             pred_cls = model_cls.predict(input_scaled)[0]
             is_siap = bool(pred_cls == 1)
     except Exception as e:
-        st.warning(f"Inferensi model menggunakan nilai cadangan: {e}")
+        pass
 
+# Estimasi Gula
 est_gula = luas * 70 * (rendemen_val / 100)
 
-# LOGIKA MENAMBAHKAN DENGAN TOMBOL (Hanya 2 Status)
+# LOGIKA MENAMBAHKAN DENGAN TOMBOL (Hanya 2 Status: Siap Tebang & Belum Siap Tebang)
 if btn_add_priority:
     nama_petak = selected_petak if selected_petak != "-- Pilih ID Petak --" else "Petak Kustom"
     status_code = "siap" if is_siap else "belum"
@@ -267,7 +269,7 @@ if btn_add_priority:
     st.session_state.daftar_prioritas.append({
         "id": nama_petak,
         "varietas_kat": f"{varietas} ({kat})",
-        "umur": f"{umur:.1f} Bln",
+        "umur": f"{umur} Bln",
         "brix": f"{brix:.1f}%",
         "pol": f"{pol:.1f}%",
         "purity": f"{purity:.1f}%",
@@ -275,35 +277,29 @@ if btn_add_priority:
         "status_code": status_code,
         "status_label": status_label
     })
-    st.toast(f"✅ {nama_petak} berhasil ditambahkan ke Tabel Monitoring!", icon="🌱")
+    st.toast(f"✅ {nama_petak} berhasil ditambahkan ke Tabel Prioritas!", icon="🌱")
 
 
 # =========================================================
-# DASHBOARD OUTPUT
+# DASHBOARD OUTPUT (RESPONSIF)
 # =========================================================
 
 with col_out:
-    if is_siap:
-        bg_banner = "#0d5c3a"
-        status_title = "Matang Optimal & Siap Panen"
-        status_desc = "Parameter kematangan memenuhi standar pabrik. Direkomendasikan segera masuk Rencana Tebang-Angkut (RTA)."
-    else:
-        bg_banner = "#9f1239"
-        status_title = "Belum Optimal / Tahan Tebang"
-        status_desc = "Kadar sukrosa dan kemurnian nira belum mencapai standar panen. Disarankan menunda jadwal tebang."
+    bg_banner = "#0d5c3a" if is_siap else "#9f1239"
+    status_title = "Matang Optimal & Siap Panen" if is_siap else "Belum Optimal / Tahan Tebang"
 
     st.markdown(f"""
     <div class="banner-status" style="background-color:{bg_banner};">
         <span style="font-size:11px; background:rgba(255,255,255,0.2); padding:4px 8px; border-radius:6px;">OUTPUT MODEL ML</span>
         <h4 style="margin:10px 0 6px 0; color:white; font-weight:700;">{status_title}</h4>
-        <p style="margin:0; color:#f1f5f9; font-size:12px;">{status_desc}</p>
+        <p style="margin:0; color:#d1fae5; font-size:12px;">Parameter kematangan berada di tingkat optimal. Disarankan segera masuk RTA.</p>
     </div>
     """, unsafe_allow_html=True)
 
     m1, m2, m3 = st.columns(3)
     m1.metric("Prediksi Rendemen", f"{rendemen_val:.2f} %", "Target > 7.50%")
     m2.metric("Kemurnian (Purity)", f"{purity:.2f} %", "Formula: Pol/Brix")
-    m3.metric("Est. Gula Total", f"{est_gula:.2f} Ton", "Asumsi 70 Ton/Ha")
+    m3.metric("Est. Gula Total", f"{est_gula:.2f} Ton", "70 Ton/Ha")
 
     st.markdown("---")
 
@@ -338,7 +334,7 @@ with col_out:
 
 
 # =========================================================
-# TABEL MONITORING KESIAPAN TEBANG (2 STATUS: HIJAU & MERAH)
+# TABEL PRIORITAS TEBANG (2 STATUS: HIJAU & MERAH)
 # =========================================================
 
 rows_html = ""
@@ -358,35 +354,35 @@ for item in st.session_state.daftar_prioritas:
     </tr>
     """
 
-html_table_code = f"""
+html_template = """
 <!DOCTYPE html>
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 0; background: transparent; }}
-    .card-table-container {{ background: white; padding: 16px; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 4px 15px rgba(15,23,42,0.04); overflow-x: auto; }}
-    .table-custom {{ width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; min-width: 750px; }}
-    .table-custom th {{ color: #475569; font-weight: 700; font-size: 11px; border-bottom: 2px solid #e2e8f0; padding: 12px 10px; background-color: #f8fafc; text-align: left; white-space: nowrap; }}
-    .table-custom td {{ padding: 12px 10px; border-bottom: 1px solid #f1f5f9; color: #64748b; vertical-align: middle; white-space: nowrap; }}
-    .table-custom tbody tr:hover {{ background-color: #f0fdf4; }}
-    .val-bold {{ font-weight: 700; color: #0f172a; }}
-    .val-rendemen {{ color: #059669; font-weight: 700; }}
-    .status-badge-green {{ background-color: #dcfce7; color: #166534; font-size: 10px; font-weight: 700; padding: 6px 12px; border-radius: 20px; border: 1px solid #bbf7d0; display: inline-block; }}
-    .status-badge-red {{ background-color: #ffe4e6; color: #9f1239; font-size: 10px; font-weight: 700; padding: 6px 12px; border-radius: 20px; border: 1px solid #fecdd3; display: inline-block; }}
-    .btn-export {{ background-color: #15803d; color: white; font-size: 12px; font-weight: 600; border-radius: 9px; border: none; padding: 8px 12px; cursor: pointer; transition: 0.2s; }}
-    .btn-export:hover {{ background-color: #166534; }}
-    .btn-delete {{ color: #94a3b8; border: none; background: transparent; cursor: pointer; font-size: 15px; transition: 0.2s; }}
-    .btn-delete:hover {{ color: #ef4444; transform: scale(1.1); }}
-    #statusFilter {{ padding: 8px 10px; border-radius: 9px; border: 1px solid #cbd5e1; font-size: 12px; color: #334155; background: white; }}
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 0; background: transparent; }
+    .card-table-container { background: white; padding: 16px; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 4px 15px rgba(15,23,42,0.04); overflow-x: auto; }
+    .table-custom { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; min-width: 750px; }
+    .table-custom th { color: #475569; font-weight: 700; font-size: 11px; border-bottom: 2px solid #e2e8f0; padding: 12px 10px; background-color: #f8fafc; text-align: left; white-space: nowrap; }
+    .table-custom td { padding: 12px 10px; border-bottom: 1px solid #f1f5f9; color: #64748b; vertical-align: middle; white-space: nowrap; }
+    .table-custom tbody tr:hover { background-color: #f0fdf4; }
+    .val-bold { font-weight: 700; color: #0f172a; }
+    .val-rendemen { color: #059669; font-weight: 700; }
+    .status-badge-green { background-color: #dcfce7; color: #166534; font-size: 10px; font-weight: 700; padding: 6px 12px; border-radius: 20px; border: 1px solid #bbf7d0; display: inline-block; }
+    .status-badge-red { background-color: #ffe4e6; color: #9f1239; font-size: 10px; font-weight: 700; padding: 6px 12px; border-radius: 20px; border: 1px solid #fecdd3; display: inline-block; }
+    .btn-export { background-color: #15803d; color: white; font-size: 12px; font-weight: 600; border-radius: 9px; border: none; padding: 8px 12px; cursor: pointer; transition: 0.2s; }
+    .btn-export:hover { background-color: #166534; }
+    .btn-delete { color: #94a3b8; border: none; background: transparent; cursor: pointer; font-size: 15px; transition: 0.2s; }
+    .btn-delete:hover { color: #ef4444; transform: scale(1.1); }
+    #statusFilter { padding: 8px 10px; border-radius: 9px; border: 1px solid #cbd5e1; font-size: 12px; color: #334155; background: white; }
 </style>
 </head>
 <body>
 <div class="card-table-container">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
         <div>
-            <h3 style="margin:0; font-size:16px; font-weight:700; color:#1e293b;">📑 Tabel Monitoring Kesiapan Tebang Petak Kebun</h3>
-            <small style="color:#64748b; font-size:11px;">Rekapitulasi status hasil prediksi untuk perencanaan tebang-angkut (RTA)</small>
+            <h3 style="margin:0; font-size:16px; font-weight:700; color:#1e293b;">📑 Tabel Prioritas Tebang Petak Kebun</h3>
+            <small style="color:#64748b; font-size:11px;">Monitoring status hasil tebang untuk perencanaan tebang-angkut</small>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <select id="statusFilter" onchange="filterTable()">
@@ -412,48 +408,51 @@ html_table_code = f"""
             </tr>
         </thead>
         <tbody>
-            {rows_html}
+            __ROWS_HTML__
         </tbody>
     </table>
 </div>
 <script>
-    function filterTable() {{
+    function filterTable() {
         const filter = document.getElementById("statusFilter").value;
         const rows = document.querySelectorAll("#priorityTable tbody tr");
-        rows.forEach(row => {{
-            if (filter === "all" || row.getAttribute("data-status") === filter) {{
+        rows.forEach(row => {
+            if (filter === "all" || row.getAttribute("data-status") === filter) {
                 row.style.display = "";
-            }} else {{
+            } else {
                 row.style.display = "none";
-            }}
-        }});
-    }}
-    function deleteRow(btn) {{
-        if (confirm("Apakah Anda yakin ingin menghapus baris petak ini?")) {{
+            }
+        });
+    }
+    function deleteRow(btn) {
+        if (confirm("Apakah Anda yakin ingin menghapus baris petak ini?")) {
             btn.closest("tr").remove();
-        }}
-    }}
-    function exportCSV() {{
+        }
+    }
+    function exportCSV() {
         let csv = [];
         const rows = document.querySelectorAll("#priorityTable tr");
-        for (let i = 0; i < rows.length; i++) {{
+        for (let i = 0; i < rows.length; i++) {
             let row = [], cols = rows[i].querySelectorAll("td, th");
-            for (let j = 0; j < cols.length - 1; j++) {{
+            for (let j = 0; j < cols.length - 1; j++) {
                 row.push('"' + cols[j].innerText.trim() + '"');
-            }}
+            }
             csv.push(row.join(","));
-        }}
-        let csvFile = new Blob([csv.join("\\n")], {{type: "text/csv"}});
+        }
+        let csvFile = new Blob([csv.join("\n")], {type: "text/csv"});
         let downloadLink = document.createElement("a");
-        downloadLink.download = "Tabel_Kesiapan_Tebang.csv";
+        downloadLink.download = "Tabel_Prioritas_Tebang.csv";
         downloadLink.href = window.URL.createObjectURL(csvFile);
         downloadLink.click();
-    }}
+    }
 </script>
 </body>
 </html>
 """
 
+html_table_code = html_template.replace("__ROWS_HTML__", rows_html)
+
 st.markdown("---")
 components.html(html_table_code, height=480, scrolling=True)
+
 
